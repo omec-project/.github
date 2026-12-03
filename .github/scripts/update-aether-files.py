@@ -179,14 +179,14 @@ def replace_aether_templates_with_placeholders(content: str) -> str:
     """Replace Aether template expressions and control lines with YAML-safe placeholders."""
     placeholder_index = 0
 
-    def line_indent(line: str) -> str:
-        return line[: len(line) - len(line.lstrip(' \t'))]
-
-    def replace_control(template_text: str, indent: str) -> str:
+    def replace_control(template_text: str) -> str:
+        # Jinja control lines (e.g. "{% if ... %}") can appear inside both
+        # mappings and sequences, so emit a YAML comment rather than a mapping
+        # key: comments are valid in any context and do not alter structure.
         nonlocal placeholder_index
         placeholder = f"AETHER_CONTROL_PLACEHOLDER_{placeholder_index}"
         placeholder_index += 1
-        return f'{indent}{placeholder}: "{placeholder}"'
+        return f'# {placeholder}'
 
     def replace_expressions(text: str) -> str:
         # Manual scan (instead of a regex) so that expressions containing
@@ -229,26 +229,10 @@ def replace_aether_templates_with_placeholders(content: str) -> str:
         return ''.join(result)
 
     processed_lines = []
-    original_lines = content.splitlines()
-
-    for index, line in enumerate(original_lines):
+    for line in content.splitlines():
         stripped_line = line.strip()
         if stripped_line.startswith('{%') and stripped_line.endswith('%}'):
-            indent = line_indent(line)
-
-            if not indent:
-                for next_line in original_lines[index + 1:]:
-                    if next_line.strip():
-                        indent = line_indent(next_line)
-                        if indent:
-                            break
-
-            if not indent and processed_lines:
-                previous_line = processed_lines[-1]
-                if previous_line.strip():
-                    indent = line_indent(previous_line)
-
-            processed_lines.append(replace_control(stripped_line, indent))
+            processed_lines.append(replace_control(stripped_line))
             continue
 
         processed_lines.append(line)
