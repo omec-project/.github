@@ -140,3 +140,117 @@ class ImageListTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(SystemExit, '2'):
                 update_aether_files.main()
+
+
+def collect_mapping_keys(data):
+    """Return every mapping key found anywhere in a parsed YAML structure."""
+    keys = []
+    if isinstance(data, dict):
+        for key, value in data.items():
+            keys.append(key)
+            keys.extend(collect_mapping_keys(value))
+    elif isinstance(data, list):
+        for item in data:
+            keys.extend(collect_mapping_keys(item))
+    return keys
+
+
+class AetherTemplatePlaceholderTests(unittest.TestCase):
+    """Regression tests for parsing Jinja-templated OnRamp values files."""
+
+    def render(self, template):
+        content = update_aether_files.replace_aether_templates_with_placeholders(template)
+        return yaml.safe_load(content)
+
+    def assertNoControlPlaceholderKeys(self, data):
+        leaked = [
+            key for key in collect_mapping_keys(data)
+            if str(key).startswith('AETHER_CONTROL_PLACEHOLDER')
+        ]
+        self.assertEqual(leaked, [])
+
+    def test_control_lines_inside_sequence(self):
+        template = (
+            "omec-control-plane:\n"
+            "  enable5G: true\n"
+            "  config:\n"
+            "    ip-domains:\n"
+            "{% if core.ims is defined %}\n"
+            "      - dnn: ims\n"
+            "        ue-ip-pool: {{ core.ims.ue_ip_pool_ims }}\n"
+            "{% endif %}\n"
+            "      - dnn: {{ upf.dnn | default('internet') | to_json }}\n"
+            "        ue-ip-pool: {{ upf.ue_ip_pool }}\n"
+            "    ue_ip_pools:\n"
+            "      {% if core.ims is defined %}\n"
+            "      - dnn: \"ims\"\n"
+            "      {% endif %}\n"
+            "      - dnn: internet\n"
+        )
+
+        data = self.render(template)
+
+        domains = data['omec-control-plane']['config']['ip-domains']
+        self.assertEqual(len(domains), 2)
+        self.assertEqual(domains[0]['dnn'], 'ims')
+        self.assertTrue(domains[1]['dnn'].startswith('AETHER_EXPR_PLACEHOLDER_'))
+        pools = data['omec-control-plane']['config']['ue_ip_pools']
+        self.assertEqual([pool['dnn'] for pool in pools], ['ims', 'internet'])
+        self.assertNoControlPlaceholderKeys(data)
+
+    def test_control_lines_inside_mapping(self):
+        template = (
+            "omec-control-plane:\n"
+            "  enable5G: true\n"
+            "  mongodb:\n"
+            "    password: \"aether-sd-core\"\n"
+            "{% if core.get('mongodb', {}).get('members') is not none %}\n"
+            "    members: {{ core.mongodb.members }}\n"
+            "{% endif %}\n"
+            "  amf:\n"
+            "    externalIp: {{ core.amf.ip }}\n"
+            "    {% if core.amf.get('external_traffic_policy') %}\n"
+            "    externalTrafficPolicy: {{ core.amf.external_traffic_policy }}\n"
+            "    {% endif %}\n"
+            "    cfgFiles: {}\n"
+        )
+
+        data = self.render(template)
+
+        section = data['omec-control-plane']
+        self.assertTrue(section['enable5G'])
+        self.assertEqual(set(section['mongodb']), {'password', 'members'})
+        self.assertEqual(set(section['amf']), {'externalIp', 'externalTrafficPolicy', 'cfgFiles'})
+        self.assertNoControlPlaceholderKeys(data)
+
+    def test_expressions_with_nested_braces_become_string_placeholders(self):
+        template = "key: {{ core.get('mongodb', {}).get('resources') | to_json }}\n"
+
+        data = self.render(template)
+
+        self.assertEqual(data, {'key': 'AETHER_EXPR_PLACEHOLDER_0'})
+
+    def test_enabled_sections_detected_with_sequence_control_lines(self):
+        template = (
+            "5g-control-plane:\n"
+            "  enable5G: true\n"
+            "  config:\n"
+            "    ip-domains:\n"
+            "{% if core.ims is defined %}\n"
+            "      - dnn: ims\n"
+            "{% endif %}\n"
+            "      - dnn: internet\n"
+            "omec-user-plane:\n"
+            "  enable: {{ upf.enabled | default(true) }}\n"
+            "omec-sub-provision:\n"
+            "  enable: true\n"
+        )
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            values_file = Path(temp_dir) / 'values.yaml'
+            values_file.write_text(
+                update_aether_files.replace_aether_templates_with_placeholders(template)
+            )
+            enabled = update_aether_files.get_enabled_sections(values_file)
+
+        self.assertEqual(enabled, ['5g-control-plane', 'omec-sub-provision'])
