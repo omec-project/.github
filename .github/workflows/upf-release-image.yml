@@ -24,10 +24,10 @@ on:
         default: "ghcr.io"
         type: string
       branch_name:
-        description: "Name of the branch to checkout"
+        description: "Branch, tag, or SHA to checkout. Defaults to the commit that triggered the workflow."
         required: false
         type: string
-        default: "main"
+        default: ${{ github.sha }}
 permissions:
   contents: read
   packages: write
@@ -43,6 +43,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.branch_name }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'

@@ -15,6 +15,11 @@ on:
         required: false
         type: string
         default: ""
+      logs_artifact_name:
+        description: "Name of the uploaded pod-logs artifact; must be unique within the workflow run"
+        required: false
+        type: string
+        default: aether-5gc-logs
 permissions:
   contents: read
 
@@ -29,6 +34,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.branch_name }}
       - name: Checkout omec-project/.github repository for scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -245,5 +251,5 @@ jobs:
         if: always() && (steps.install-5gc.outcome == 'success' || steps.install-5gc.outcome == 'failure')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: aether-5gc-logs
+          name: ${{ inputs.logs_artifact_name }}
           path: logs/

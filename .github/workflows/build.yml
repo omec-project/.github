@@ -27,8 +27,9 @@ jobs:
           ref: ${{ inputs.branch_name }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: 'go.mod'
+          go-version-file: ${{ format('{0}/go.mod', inputs.build_directory) }}
           cache: true
+          cache-dependency-path: ${{ format('{0}/go.sum', inputs.build_directory) }}
       - name: Build
         working-directory: ${{ inputs.build_directory }}
         run: go build ./...
