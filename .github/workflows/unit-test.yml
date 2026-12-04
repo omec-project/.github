@@ -11,17 +11,17 @@ on:
         type: string
         default: ${{ github.ref }}
       test_flags:
-        description: "Additional flags for the go test command"
+        description: "Additional flags for the go test command (shell-style quoting, no expansion). Passed verbatim; must not contain untrusted data"
         required: false
         type: string
         default: ""
       test_directory:
-        description: "Directory for the go test command"
+        description: "Package path(s) for the go test command (shell-style quoting, no expansion); entries must not start with '-'"
         required: false
         type: string
         default: "./..."
       env_vars:
-        description: "Custom environment variables to set in the go test command"
+        description: "NAME=VALUE environment variables for the go test command (shell-style quoting, no expansion); must not contain untrusted data"
         required: false
         type: string
         default: ""
@@ -45,15 +45,30 @@ jobs:
           ENV_VARS: ${{ inputs.env_vars }}
           TEST_FLAGS: ${{ inputs.test_flags }}
           TEST_DIRECTORY: ${{ inputs.test_directory }}
+        shell: python3 -I {0}
         run: |
-          set -f  # word-split the inputs below, but do not glob-expand them
-          read -r -a env_vars <<< "${ENV_VARS}"
-          for var in "${env_vars[@]}"; do
-            if [[ ! "${var}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
-              echo "::error::env_vars entries must be NAME=VALUE, got: ${var}"
-              exit 1
-            fi
-          done
-          read -r -a test_flags <<< "${TEST_FLAGS}"
-          read -r -a test_dirs <<< "${TEST_DIRECTORY}"
-          env "${env_vars[@]}" go test "${test_flags[@]}" "${test_dirs[@]}"
+          import os, re, shlex, sys
+
+          def tokens(name):
+              try:
+                  return shlex.split(os.environ[name])
+              except ValueError as err:
+                  print(f"::error::Cannot parse {name}: {err}")
+                  sys.exit(1)
+
+          env = dict(os.environ)
+          for var in tokens("ENV_VARS"):
+              if not re.match(r"[A-Za-z_][A-Za-z0-9_]*=", var):
+                  print(f"::error::env_vars entries must be NAME=VALUE, got: {var}")
+                  sys.exit(1)
+              key, value = var.split("=", 1)
+              env[key] = value
+          test_dirs = tokens("TEST_DIRECTORY")
+          for test_dir in test_dirs:
+              # A leading "-" would be parsed by go test as a flag (e.g. -toolexec).
+              if test_dir.startswith("-"):
+                  print(f"::error::test_directory entries must be package paths, got: {test_dir}")
+                  sys.exit(1)
+          cmd = ["go", "test", *tokens("TEST_FLAGS"), *test_dirs]
+          sys.stdout.flush()
+          os.execvpe("go", cmd, env)

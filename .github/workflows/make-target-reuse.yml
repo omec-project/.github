@@ -15,7 +15,7 @@ on:
         type: string
         default: "3.14"
       target:
-        description: "make target to run"
+        description: "Space-separated make target name(s) to run; make options and VAR=value assignments are rejected"
         required: false
         type: string
         default: ""
@@ -36,7 +36,14 @@ jobs:
       - name: Run make target
         env:
           TARGET: ${{ inputs.target }}
+        shell: python3 -I {0}
         run: |
-          set -f  # allow several space-separated targets, but no glob expansion
-          read -r -a targets <<< "${TARGET}"
-          make "${targets[@]}"
+          import os, re, sys
+          targets = os.environ["TARGET"].split()
+          for target in targets:
+              if not re.fullmatch(r"[A-Za-z0-9_.][A-Za-z0-9_./-]*", target):
+                  print(f"::error::target entries must be make target names "
+                        f"(letters, digits, '_', '.', '/', '-'; not starting with '-'), got: {target}")
+                  sys.exit(1)
+          sys.stdout.flush()
+          os.execvp("make", ["make", "--", *targets])
