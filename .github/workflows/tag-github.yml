@@ -4,6 +4,16 @@
 name: Tag GitHub
 on:
   workflow_call:
+    inputs:
+      allowed_org:
+        description: "Only run when the repository belongs to this organization"
+        required: false
+        type: string
+        default: "omec-project"
+    secrets:
+      GH_OMEC_PAT:
+        description: "Personal access token used to create GitHub releases and pull requests"
+        required: false
     outputs:
       changed:
         description: "Whether the VERSION file changed"
@@ -19,12 +29,11 @@ on:
         value: ${{ jobs.tag-github.outputs.version_branch }}
 permissions:
   contents: read
-
 jobs:
   tag-github:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: github.repository_owner == 'omec-project'
+    if: github.repository_owner == inputs.allowed_org
     outputs:
       changed: ${{ steps.version-change.outputs.changed }}
       version: ${{ steps.version-change.outputs.version }}
@@ -73,19 +82,19 @@ jobs:
           validate="^[0-9]+\.[0-9]+\.[0-9]+$"
 
           if [[ $version =~ $validate ]]; then
-            echo "changed=true" >> $GITHUB_OUTPUT
-            echo "version=$version" >> $GITHUB_OUTPUT
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
           else
             echo "Version change not for release"
           fi
 
           if [[ $version_before =~ $validate ]]; then
-            IFS='.' read -r major minor patch <<< "$version"
-            IFS='.' read -r major_b minor_b patch_b <<< "$version_before"
+            IFS='.' read -r major minor _ <<< "$version"
+            IFS='.' read -r major_b minor_b _ <<< "$version_before"
             if [[ "$major" -ne "$major_b" ]] || [[ "$minor" -ne "$minor_b" ]]; then
               version_branch="$major_b.$minor_b"
-              echo "release_branch=true" >> $GITHUB_OUTPUT
-              echo "version_branch=$version_branch" >> $GITHUB_OUTPUT
+              echo "release_branch=true" >> "$GITHUB_OUTPUT"
+              echo "version_branch=$version_branch" >> "$GITHUB_OUTPUT"
             fi
           else
             echo "Version change not for branch release"

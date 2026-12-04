@@ -29,7 +29,6 @@ on:
         default: "^$"
 permissions:
   contents: read
-
 jobs:
   check-clang-format:
     runs-on: ubuntu-latest
@@ -102,6 +101,7 @@ jobs:
           {
             echo "### clang-format check failed for ${#failed_files[@]} file(s)"
             echo ""
+            # shellcheck disable=SC2016 # backticks are literal Markdown
             printf -- '- `%s`\n' "${failed_files[@]}"
             echo ""
             echo "To fix them, run \`clang-format -i <file>\`, or format everything with:"

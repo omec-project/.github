@@ -33,10 +33,16 @@ on:
         required: false
         type: number
         default: 60
+    secrets:
+      DOCKERHUB_USERNAME:
+        description: "Docker Hub username"
+        required: false
+      DOCKERHUB_PASSWORD:
+        description: "Docker Hub password or access token"
+        required: false
 permissions:
   contents: read
   packages: write
-
 jobs:
   release-image:
     runs-on: ubuntu-latest

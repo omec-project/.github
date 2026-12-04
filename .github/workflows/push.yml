@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2025 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
+name: Release
 on:
   push:
     branches:
@@ -8,15 +9,16 @@ on:
       - "VERSION"
 permissions:
   contents: read
-
 jobs:
   tag-github:
-    uses: ./.github/workflows/tag-github.yml
-    secrets: inherit
+    uses: ./.github/workflows/tag-github.yml # zizmor: ignore[self-repository] actionlint rejects "$/"
+    secrets:
+      GH_OMEC_PAT: ${{ secrets.GH_OMEC_PAT }}
   update-version:
     needs: tag-github
-    uses: ./.github/workflows/update-version.yml
+    uses: ./.github/workflows/update-version.yml # zizmor: ignore[self-repository] actionlint rejects "$/"
     with:
       changed: ${{ needs.tag-github.outputs.changed }}
       version: ${{ needs.tag-github.outputs.version }}
-    secrets: inherit
+    secrets:
+      GH_OMEC_PAT: ${{ secrets.GH_OMEC_PAT }}

@@ -14,16 +14,20 @@ on:
         type: number
         default: 15
         required: false
+      allowed_org:
+        description: "Only run when the repository belongs to this organization"
+        required: false
+        type: string
+        default: "omec-project"
 permissions:
-  actions: write
+  actions: read
   issues: write
   pull-requests: write
-
 jobs:
   stale:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: github.repository_owner == 'omec-project'
+    if: github.repository_owner == inputs.allowed_org
     steps:
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
         with:

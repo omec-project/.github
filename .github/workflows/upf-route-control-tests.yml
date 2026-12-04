@@ -16,7 +16,6 @@ on:
         default: "3.14"
 permissions:
   contents: read
-
 jobs:
   route-control-tests:
     runs-on: ubuntu-latest

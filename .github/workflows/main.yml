@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2025 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
+name: CI
 on:
   pull_request:
     branches:
@@ -10,10 +11,8 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 permissions:
   contents: read
-
 jobs:
   test-e2e-configuration:
     runs-on: ubuntu-latest
@@ -27,11 +26,28 @@ jobs:
           python-version: "3.14"
       - run: python -m pip install --disable-pip-version-check pyyaml
       - run: python -m unittest discover -s .github/tests -v
+  workflow-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --disable-pip-version-check pre-commit==4.7.0
+      - name: Run actionlint and zizmor (versions pinned in .pre-commit-config.yaml)
+        env:
+          GH_TOKEN: ${{ github.token }} # enables zizmor's online audits
+        run: |
+          pre-commit run actionlint --all-files
+          pre-commit run zizmor --all-files
   license-check:
-    uses: ./.github/workflows/license-check.yml
+    uses: ./.github/workflows/license-check.yml # zizmor: ignore[self-repository] actionlint rejects "$/"
     with:
       branch_name: ${{ github.ref }}
   fossa-scan:
-    uses: ./.github/workflows/fossa-scan.yml
+    uses: ./.github/workflows/fossa-scan.yml # zizmor: ignore[self-repository] actionlint rejects "$/"
     with:
       branch_name: ${{ github.ref }}

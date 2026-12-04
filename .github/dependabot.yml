@@ -9,6 +9,8 @@ updates:
       day: "friday"
       time: "21:00"
       timezone: "America/Los_Angeles"
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: "chore: "
     target-branch: "main"

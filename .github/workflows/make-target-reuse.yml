@@ -26,7 +26,6 @@ on:
         default: 30
 permissions:
   contents: read
-
 jobs:
   make-target:
     runs-on: ubuntu-latest

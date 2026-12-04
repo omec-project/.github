@@ -21,7 +21,6 @@ on:
         default: DL3008,DL3018
 permissions:
   contents: read
-
 jobs:
   hadolint:
     runs-on: ubuntu-latest

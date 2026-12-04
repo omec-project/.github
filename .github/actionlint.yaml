@@ -1,0 +1,10 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+# Suppress errors for GitHub features newer than actionlint's schema.
+paths:
+  .github/workflows/e2e-test.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined'
+  .github/workflows/scorecard-analysis.yml:
+    ignore:
+      - 'unknown permission scope "(code-quality|vulnerability-alerts)"'

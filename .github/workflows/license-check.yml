@@ -11,7 +11,6 @@ on:
         default: ${{ github.ref }}
 permissions:
   contents: read
-
 jobs:
   license-check:
     runs-on: ubuntu-latest

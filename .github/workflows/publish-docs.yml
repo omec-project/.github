@@ -14,16 +14,20 @@ on:
         required: false
         type: string
         default: "3.14"
+      allowed_org:
+        description: "Only run when the repository belongs to this organization"
+        required: false
+        type: string
+        default: "omec-project"
 permissions:
   contents: read
   pages: write
   id-token: write
-
 jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: github.repository_owner == 'omec-project'
+    if: github.repository_owner == inputs.allowed_org
     concurrency:
       group: "pages"
       cancel-in-progress: false
@@ -44,7 +48,7 @@ jobs:
       - name: Build docs
         run: make multiversion
       - name: List built files
-        run: ls -la $BUILD_OUTPUT_PATH
+        run: ls -la "$BUILD_OUTPUT_PATH"
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Upload artifact

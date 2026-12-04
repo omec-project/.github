@@ -32,7 +32,6 @@ on:
         default: 30
 permissions:
   contents: read
-
 jobs:
   unit-tests:
     runs-on: ubuntu-latest

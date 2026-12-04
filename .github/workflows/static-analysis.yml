@@ -16,7 +16,6 @@ on:
         default: "v0.8.1"
 permissions:
   contents: read
-
 jobs:
   staticcheck:
     runs-on: ubuntu-latest
