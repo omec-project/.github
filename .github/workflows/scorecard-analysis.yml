@@ -33,6 +33,7 @@ permissions: read-all
 jobs:
   score-analysis:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     if: github.repository_owner == inputs.allowed_org
     permissions:
       actions: read

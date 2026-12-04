@@ -22,6 +22,7 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     if: github.repository_owner == 'omec-project'
     concurrency:
       group: "pages"

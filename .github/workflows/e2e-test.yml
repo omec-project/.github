@@ -20,12 +20,18 @@ on:
         required: false
         type: string
         default: aether-5gc-logs
+      timeout_minutes:
+        description: "Job timeout in minutes"
+        required: false
+        type: number
+        default: 60
 permissions:
   contents: read
 
 jobs:
   e2e-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
     env:
       NAMESPACE: aether-5gc
       INPUT_IMAGE_LIST: ${{ inputs.image_list }}

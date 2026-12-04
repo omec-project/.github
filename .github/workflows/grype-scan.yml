@@ -44,6 +44,7 @@ on:
 jobs:
   grype:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     if: ${{ inputs.changed == 'true' }}
     permissions:
       contents: read

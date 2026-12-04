@@ -33,6 +33,7 @@ permissions:
 jobs:
   check-clang-format:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,70 +61,53 @@ jobs:
           fi
           sudo ln -sf "/usr/bin/clang-format-${CLANG_FORMAT_VERSION}" /usr/bin/clang-format
       - name: Run clang-format check
-        id: format-check
-        continue-on-error: true
         env:
           CHECK_PATH: ${{ inputs.check_path }}
           EXCLUDE_REGEX: ${{ inputs.exclude_regex }}
         run: |
-
           # Set default regex if empty
-          if [[ -z "$EXCLUDE_REGEX" ]]; then
-            EXCLUDE_REGEX="^$"
-          fi
+          EXCLUDE_REGEX="${EXCLUDE_REGEX:-^$}"
 
           # Find all C/C++/Protobuf files
           INCLUDE_REGEX='^.*\.((((c|C)(c|pp|xx|\+\+)?$)|((h|H)h?(pp|xx|\+\+)?$))|(ino|pde|proto|cu))$'
 
-          # File to collect failed files
-          FAILED_FILES_LIST="${RUNNER_TEMP}/failed_files.txt"
-          > "$FAILED_FILES_LIST"
-
-          # Find files and check formatting
-          HAS_FAILURES=0
+          failed_files=()
           while IFS= read -r file; do
             if ! [[ "$file" =~ $EXCLUDE_REGEX ]]; then
               if ! clang-format --dry-run --Werror --style=file --fallback-style=llvm "$file" 2>&1; then
                 echo "Failed on file: $file"
-                echo "$file" >> "$FAILED_FILES_LIST"
-                HAS_FAILURES=1
+                failed_files+=("$file")
               fi
             fi
           done < <(find "$CHECK_PATH" -name .git -prune -o -regextype posix-egrep -regex "$INCLUDE_REGEX" -print)
 
-          # Save results for summary step
-          echo "has_failures=$HAS_FAILURES" >> $GITHUB_OUTPUT
-          echo "failed_files_list=$FAILED_FILES_LIST" >> $GITHUB_OUTPUT
-          echo "check_path=$CHECK_PATH" >> $GITHUB_OUTPUT
-          echo "include_regex=$INCLUDE_REGEX" >> $GITHUB_OUTPUT
+          if [ "${#failed_files[@]}" -eq 0 ]; then
+            echo "✓ All files passed clang-format check!"
+            echo "✓ All files under \`${CHECK_PATH}\` passed the clang-format check." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
 
-          exit $HAS_FAILURES
-      - name: Print formatting summary
-        if: always() && steps.format-check.outputs.has_failures == '1'
-        env:
-          FAILED_FILES_LIST: ${{ steps.format-check.outputs.failed_files_list }}
-          CHECK_PATH: ${{ steps.format-check.outputs.check_path }}
-          INCLUDE_REGEX: ${{ steps.format-check.outputs.include_regex }}
-        run: |
-
-          FAILED_COUNT=$(wc -l < "$FAILED_FILES_LIST")
-
+          fix_cmd="find ${CHECK_PATH} -regextype posix-egrep -regex '${INCLUDE_REGEX}' -exec clang-format -i {} +"
           echo ""
           echo "=========================================="
-          echo "Clang-format check failed for $FAILED_COUNT file(s):"
+          echo "Clang-format check failed for ${#failed_files[@]} file(s):"
           echo "=========================================="
-          while IFS= read -r file; do
-            echo "  - $file"
-          done < "$FAILED_FILES_LIST"
+          printf '  - %s\n' "${failed_files[@]}"
           echo "=========================================="
           echo ""
           echo "To fix formatting issues, run:"
           echo "  clang-format -i <file>"
           echo "Or to format all files:"
-          echo "  find ${CHECK_PATH} -regextype posix-egrep -regex '${INCLUDE_REGEX}' -exec clang-format -i {} +"
-
+          echo "  ${fix_cmd}"
+          {
+            echo "### clang-format check failed for ${#failed_files[@]} file(s)"
+            echo ""
+            printf -- '- `%s`\n' "${failed_files[@]}"
+            echo ""
+            echo "To fix them, run \`clang-format -i <file>\`, or format everything with:"
+            echo ""
+            echo '```sh'
+            echo "${fix_cmd}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           exit 1
-      - name: Confirm formatting success
-        if: steps.format-check.outputs.has_failures != '1'
-        run: |
-          echo "✓ All files passed clang-format check!"

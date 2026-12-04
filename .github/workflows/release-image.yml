@@ -28,6 +28,11 @@ on:
         required: false
         type: string
         default: ${{ github.sha }}
+      timeout_minutes:
+        description: "Job timeout in minutes"
+        required: false
+        type: number
+        default: 45
 permissions:
   contents: read
   packages: write
@@ -35,6 +40,7 @@ permissions:
 jobs:
   release-image:
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
     if: ${{ inputs.changed == 'true' }}
     env:
       DOCKER_TAG: rel-${{ inputs.version }}
@@ -78,10 +84,33 @@ jobs:
         run: |
           make docker-build
           make docker-push
-      - name: Build and Push to GitHub Container Registry
+      - name: Tag images for GitHub Container Registry
+        env:
+          SRC_REGISTRY: ${{ inputs.docker_registry }}/
+          SRC_REPOSITORY: ${{ inputs.docker_repository }}
+          DST_REGISTRY: ${{ inputs.github_registry }}/
+          DST_REPOSITORY: ${{ github.repository_owner }}/
+        run: |
+          # Retag the images "make docker-build" produced for Docker Hub so that
+          # "make docker-push" can push them to GHCR without rebuilding.
+          normalize() { local n="${1#docker.io/}"; echo "${n#index.docker.io/}"; }
+          src_prefix=$(normalize "${SRC_REGISTRY}${SRC_REPOSITORY}")
+          dst_prefix="${DST_REGISTRY}${DST_REPOSITORY}"
+          count=0
+          while read -r repo tag; do
+            repo=$(normalize "${repo}")
+            [[ "${tag}" == "${DOCKER_TAG}" && "${repo}" == "${src_prefix}"* ]] || continue
+            dst="${dst_prefix}${repo#"${src_prefix}"}:${tag}"
+            echo "Tagging ${repo}:${tag} as ${dst}"
+            docker tag "${repo}:${tag}" "${dst}"
+            count=$((count + 1))
+          done < <(docker image ls --format '{{.Repository}} {{.Tag}}' | sort -u)
+          if [ "${count}" -eq 0 ]; then
+            echo "::error::No images tagged ${DOCKER_TAG} under ${src_prefix} were found to retag"
+            exit 1
+          fi
+      - name: Push to GitHub Container Registry
         env:
           DOCKER_REGISTRY: ${{ inputs.github_registry }}/
           DOCKER_REPOSITORY: ${{ github.repository_owner }}/
-        run: |
-          make docker-build
-          make docker-push
+        run: make docker-push
