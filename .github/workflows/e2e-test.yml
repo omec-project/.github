@@ -15,6 +15,9 @@ on:
         required: false
         type: string
         default: ""
+permissions:
+  contents: read
+
 jobs:
   e2e-tests:
     runs-on: ubuntu-latest
@@ -23,10 +26,13 @@ jobs:
       INPUT_IMAGE_LIST: ${{ inputs.image_list }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
-      - name: Checkout omec-project/.github repository for scripts
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - name: Checkout omec-project/.github repository for scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .github-repo
@@ -237,7 +243,7 @@ jobs:
           docker exec gnbsim-1 cat gnbsim.log > logs/gnbsim.log 2>&1 || true
       - name: Upload pod logs
         if: always() && (steps.install-5gc.outcome == 'success' || steps.install-5gc.outcome == 'failure')
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aether-5gc-logs
           path: logs/

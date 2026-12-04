@@ -46,14 +46,14 @@ jobs:
       security-events: write
     steps:
       - name: Download SBOM artifact
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ inputs.artifact_name }}
           path: ${{ runner.temp }}/sbom
       - name: Locate SBOM file
         id: sbom-file
         run: |
-          SBOM_FILE=$(find "${{ runner.temp }}/sbom" -type f | head -n 1)
+          SBOM_FILE=$(find "${RUNNER_TEMP}/sbom" -type f | head -n 1)
           if [ -z "$SBOM_FILE" ]; then
             echo "::error::No SBOM file found in the downloaded artifact"
             exit 1
@@ -62,7 +62,7 @@ jobs:
           echo "Found SBOM: ${SBOM_FILE}"
       - name: Scan SBOM with Grype
         id: grype-scan
-        uses: anchore/scan-action@v7
+        uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
         with:
           sbom: ${{ steps.sbom-file.outputs.path }}
           severity-cutoff: ${{ inputs.severity_cutoff }}
@@ -71,11 +71,13 @@ jobs:
           output-format: ${{ inputs.output_format }}
       - name: Checkout repository for SARIF scan
         if: ${{ inputs.upload_sarif && inputs.output_format == 'sarif' && always() }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Scan source for GitHub Code Scanning SARIF
         if: ${{ inputs.upload_sarif && inputs.output_format == 'sarif' && always() }}
         id: grype-scan-sarif
-        uses: anchore/scan-action@v7
+        uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
         with:
           path: "."
           severity-cutoff: ${{ inputs.severity_cutoff }}
@@ -170,12 +172,12 @@ jobs:
           fi
       - name: Upload Grype SARIF to GitHub Code Scanning
         if: ${{ inputs.upload_sarif && inputs.output_format == 'sarif' && always() }}
-        uses: github/codeql-action/upload-sarif@v4.39.5
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: ${{ steps.grype-scan-sarif.outputs.sarif }}
       - name: Upload Grype results as artifact
         if: always()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: grype-vulnerability-report
           path: ${{ steps.grype-scan-sarif.outputs.sarif || steps.grype-scan.outputs.sarif || steps.grype-scan.outputs.json }}

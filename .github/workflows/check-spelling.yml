@@ -9,15 +9,19 @@ on:
         required: false
         type: string
         default: ${{ github.ref }}
+permissions:
+  contents: read
+
 jobs:
   check-spelling:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ inputs.branch_name }}
       - name: Check Spelling
-        uses: rojopolis/spellcheck-github-actions@1.0.0
+        uses: rojopolis/spellcheck-github-actions@889755ea86df2d6fdafc6cb169372029f8a5d6bb # 1.0.0
         with:
           config_path: .spellcheck.yml
           task_name: Markdown

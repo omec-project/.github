@@ -27,34 +27,45 @@ on:
         required: false
         type: string
         default: "^$"
+permissions:
+  contents: read
+
 jobs:
   check-clang-format:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ inputs.branch_name }}
       - name: Install clang-format
+        env:
+          CLANG_FORMAT_VERSION: ${{ inputs.clang_format_version }}
         run: |
+          if [[ ! "${CLANG_FORMAT_VERSION}" =~ ^[0-9]+$ ]]; then
+            echo "Error: clang_format_version must be a major version number, got '${CLANG_FORMAT_VERSION}'."
+            exit 1
+          fi
           sudo apt-get update
-          if ! sudo apt-get install -y clang-format-${{ inputs.clang_format_version }}; then
-            echo "Error: Failed to install clang-format-${{ inputs.clang_format_version }}."
+          if ! sudo apt-get install -y "clang-format-${CLANG_FORMAT_VERSION}"; then
+            echo "Error: Failed to install clang-format-${CLANG_FORMAT_VERSION}."
             echo "The requested clang-format version may not be available on ubuntu-latest."
             echo "Please select a clang_format_version that is supported by the runner image."
             exit 1
           fi
-          if [ ! -x "/usr/bin/clang-format-${{ inputs.clang_format_version }}" ]; then
-            echo "Error: clang-format-${{ inputs.clang_format_version }} package installed, but"
-            echo "the binary /usr/bin/clang-format-${{ inputs.clang_format_version }} is not present or not executable."
+          if [ ! -x "/usr/bin/clang-format-${CLANG_FORMAT_VERSION}" ]; then
+            echo "Error: clang-format-${CLANG_FORMAT_VERSION} package installed, but"
+            echo "the binary /usr/bin/clang-format-${CLANG_FORMAT_VERSION} is not present or not executable."
             exit 1
           fi
-          sudo ln -sf /usr/bin/clang-format-${{ inputs.clang_format_version }} /usr/bin/clang-format
+          sudo ln -sf "/usr/bin/clang-format-${CLANG_FORMAT_VERSION}" /usr/bin/clang-format
       - name: Run clang-format check
         id: format-check
         continue-on-error: true
+        env:
+          CHECK_PATH: ${{ inputs.check_path }}
+          EXCLUDE_REGEX: ${{ inputs.exclude_regex }}
         run: |
-          CHECK_PATH="${{ inputs.check_path }}"
-          EXCLUDE_REGEX="${{ inputs.exclude_regex }}"
 
           # Set default regex if empty
           if [[ -z "$EXCLUDE_REGEX" ]]; then
@@ -65,7 +76,7 @@ jobs:
           INCLUDE_REGEX='^.*\.((((c|C)(c|pp|xx|\+\+)?$)|((h|H)h?(pp|xx|\+\+)?$))|(ino|pde|proto|cu))$'
 
           # File to collect failed files
-          FAILED_FILES_LIST="${{ runner.temp }}/failed_files.txt"
+          FAILED_FILES_LIST="${RUNNER_TEMP}/failed_files.txt"
           > "$FAILED_FILES_LIST"
 
           # Find files and check formatting
@@ -89,10 +100,11 @@ jobs:
           exit $HAS_FAILURES
       - name: Print formatting summary
         if: always() && steps.format-check.outputs.has_failures == '1'
+        env:
+          FAILED_FILES_LIST: ${{ steps.format-check.outputs.failed_files_list }}
+          CHECK_PATH: ${{ steps.format-check.outputs.check_path }}
+          INCLUDE_REGEX: ${{ steps.format-check.outputs.include_regex }}
         run: |
-          FAILED_FILES_LIST="${{ steps.format-check.outputs.failed_files_list }}"
-          CHECK_PATH="${{ steps.format-check.outputs.check_path }}"
-          INCLUDE_REGEX="${{ steps.format-check.outputs.include_regex }}"
 
           FAILED_COUNT=$(wc -l < "$FAILED_FILES_LIST")
 

@@ -25,16 +25,35 @@ on:
         required: false
         type: string
         default: ""
+permissions:
+  contents: read
+
 jobs:
   unit-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ inputs.branch_name }}
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
           cache: true
       - name: Unit tests
-        run: ${{ inputs.env_vars }} go test ${{ inputs.test_flags }} ${{inputs.test_directory}}
+        env:
+          ENV_VARS: ${{ inputs.env_vars }}
+          TEST_FLAGS: ${{ inputs.test_flags }}
+          TEST_DIRECTORY: ${{ inputs.test_directory }}
+        run: |
+          set -f  # word-split the inputs below, but do not glob-expand them
+          read -r -a env_vars <<< "${ENV_VARS}"
+          for var in "${env_vars[@]}"; do
+            if [[ ! "${var}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+              echo "::error::env_vars entries must be NAME=VALUE, got: ${var}"
+              exit 1
+            fi
+          done
+          read -r -a test_flags <<< "${TEST_FLAGS}"
+          read -r -a test_dirs <<< "${TEST_DIRECTORY}"
+          env "${env_vars[@]}" go test "${test_flags[@]}" "${test_dirs[@]}"

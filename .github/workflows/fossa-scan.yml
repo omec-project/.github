@@ -9,14 +9,18 @@ on:
         required: false
         type: string
         default: ${{ github.ref }}
+permissions:
+  contents: read
+
 jobs:
   fossa-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ inputs.branch_name }}
       - name: FOSSA scan
-        uses: fossa-contrib/fossa-action@v4
+        uses: fossa-contrib/fossa-action@d28f0c947e7406706981a62a91ecc009bcc39fd7 # v4.0.0
         with:
           fossa-api-key: 0c3bbcdf20e157bbd487dae173751b28

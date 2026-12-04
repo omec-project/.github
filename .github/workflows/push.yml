@@ -6,6 +6,9 @@ on:
       - main
     paths:
       - "VERSION"
+permissions:
+  contents: read
+
 jobs:
   tag-github:
     uses: ./.github/workflows/tag-github.yml
