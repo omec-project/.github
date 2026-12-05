@@ -1,9 +1,12 @@
+# Copyright (C) 2026 Intel Corporation
 # SPDX-FileCopyrightText: 2026 The Linux Foundation
 # SPDX-License-Identifier: Apache-2.0
 
-"""Fixture tests for the E2E image-list configuration helper."""
+"""Fixture tests for the E2E OnRamp configuration helper (image lists and local charts)."""
 
+import contextlib
 import importlib.util
+import io
 import shutil
 import sys
 import tempfile
@@ -141,6 +144,133 @@ class ImageListTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, '2'):
                 update_aether_files.main()
 
+
+
+class LocalChartTests(unittest.TestCase):
+    """Tests for deploying a local sd-core chart instead of the published one."""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        root = Path(self.temp_dir.name)
+
+        self.aether_dir = root / 'aether-onramp'
+        vars_dir = self.aether_dir / 'vars'
+        vars_dir.mkdir(parents=True)
+        self.vars_file = vars_dir / 'main.yml'
+        shutil.copy(FIXTURES / 'gnbsim-vars-main.yaml', self.vars_file)
+
+        values_dir = self.aether_dir / 'deps' / '5gc' / 'roles' / 'core' / 'templates'
+        values_dir.mkdir(parents=True)
+        self.values_file = values_dir / 'sdcore-5g-values.yaml'
+        shutil.copy(FIXTURES / 'aether-values-template.yaml', self.values_file)
+
+        self.chart_dir = root / 'charts' / 'sdcore-helm-charts'
+        self.chart_dir.mkdir(parents=True)
+        (self.chart_dir / 'Chart.yaml').write_text('apiVersion: v2\nname: sd-core\nversion: 0.0.0\n')
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def load_vars(self):
+        with open(self.vars_file) as f:
+            return yaml.safe_load(f)
+
+    def run_main(self, *args):
+        """Run the CLI with network detection and image configuration stubbed out."""
+        stderr = io.StringIO()
+        with patch.object(sys, 'argv', [str(SCRIPT), str(self.aether_dir), *args]), \
+                patch.object(update_aether_files, 'get_network_info', return_value=('eth0', '10.0.0.2')) as network, \
+                patch.object(update_aether_files, 'configure_sdcore_images') as configure, \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(stderr):
+            update_aether_files.main()
+        return network, configure, stderr
+
+    def assertCliError(self, args, message):
+        """Assert that the CLI exits with a usage error before touching any file."""
+        vars_before = self.vars_file.read_text()
+        values_before = self.values_file.read_text()
+        with self.assertRaises(SystemExit) as raised:
+            stderr_buffer = io.StringIO()
+            with patch.object(sys, 'argv', [str(SCRIPT), str(self.aether_dir), *args]), \
+                    patch.object(update_aether_files, 'get_network_info') as network, \
+                    patch.object(update_aether_files, 'configure_sdcore_images') as configure, \
+                    contextlib.redirect_stderr(stderr_buffer):
+                update_aether_files.main()
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn(message, stderr_buffer.getvalue())
+        network.assert_not_called()
+        configure.assert_not_called()
+        self.assertEqual(self.vars_file.read_text(), vars_before)
+        self.assertEqual(self.values_file.read_text(), values_before)
+        self.assertFalse((self.aether_dir / 'hosts.ini').exists())
+
+    def test_update_vars_main_enables_local_chart(self):
+        original_helm = self.load_vars()['core']['helm']
+
+        update_aether_files.update_vars_main(
+            self.aether_dir,
+            'eth0',
+            '10.0.0.2',
+            local_chart=self.chart_dir,
+        )
+
+        vars_data = self.load_vars()
+        helm = vars_data['core']['helm']
+        self.assertIs(helm['local_charts'], True)
+        self.assertEqual(helm['chart_ref'], str(self.chart_dir))
+        # chart_version is left for OnRamp, which ignores it for local charts.
+        self.assertEqual(helm['chart_version'], original_helm['chart_version'])
+        self.assertEqual(vars_data['core']['amf']['ip'], '10.0.0.2')
+        self.assertEqual(vars_data['network']['data_iface'], 'eth0')
+        self.assertEqual(vars_data['gnbsim']['docker']['container']['image'], '5gc-gnbsim:rel-generic')
+
+    def test_update_vars_main_requires_core_helm(self):
+        vars_data = self.load_vars()
+        del vars_data['core']['helm']
+        with open(self.vars_file, 'w') as f:
+            yaml.safe_dump(vars_data, f, sort_keys=False)
+
+        with self.assertRaisesRegex(RuntimeError, "core.helm"):
+            update_aether_files.update_vars_main(
+                self.aether_dir,
+                'eth0',
+                '10.0.0.2',
+                local_chart=self.chart_dir,
+            )
+
+    def test_cli_local_chart_resolves_path_and_leaves_values_untouched(self):
+        values_before = self.values_file.read_text()
+        unresolved = self.chart_dir.parent / '..' / 'charts' / self.chart_dir.name
+
+        network, configure, _ = self.run_main('--local-chart', str(unresolved))
+
+        network.assert_called_once()
+        configure.assert_not_called()
+        self.assertEqual(self.values_file.read_text(), values_before)
+        helm = self.load_vars()['core']['helm']
+        self.assertIs(helm['local_charts'], True)
+        self.assertEqual(helm['chart_ref'], str(self.chart_dir.resolve()))
+        self.assertTrue((self.aether_dir / 'hosts.ini').is_file())
+
+    def test_cli_rejects_missing_chart_yaml(self):
+        (self.chart_dir / 'Chart.yaml').unlink()
+
+        self.assertCliError(['--local-chart', str(self.chart_dir)], 'Chart.yaml does not exist')
+
+    def test_cli_rejects_local_chart_with_image_arguments(self):
+        conflicts = {
+            'image list': ['--image-list', 'amf'],
+            # Positional image arguments must precede the options.
+            'single image': ['amf', 'localhost:5000/amf:testing'],
+            'gnbsim image': ['--gnbsim-image', 'localhost:5000/gnbsim:testing'],
+        }
+        for name, extra_args in conflicts.items():
+            with self.subTest(name):
+                self.assertCliError(
+                    [*extra_args, '--local-chart', str(self.chart_dir)],
+                    '--local-chart cannot be combined',
+                )
 
 def collect_mapping_keys(data):
     """Return every mapping key found anywhere in a parsed YAML structure."""

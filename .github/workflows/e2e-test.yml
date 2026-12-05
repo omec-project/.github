@@ -105,7 +105,7 @@ jobs:
           # Kubernetes dependencies
           sudo apt-get install -y conntrack socat ipset ebtables jq
           # Build and automation tools
-          sudo apt-get install -y make ansible python3-yaml
+          sudo apt-get install -y make ansible python3-yaml rsync
           # Print Ansible version for reproducibility tracking
           ansible --version
       - name: Clone aether-onramp repository

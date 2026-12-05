@@ -1,6 +1,11 @@
+# Copyright (C) 2026 Intel Corporation
 # SPDX-FileCopyrightText: 2026 The Linux Foundation
 # SPDX-License-Identifier: Apache-2.0
 core:
+  helm:
+    local_charts: false
+    chart_ref: oci://ghcr.io/omec-project/sd-core
+    chart_version: 0.0.0-fixture
   amf:
     ip: 10.0.0.1
   mongodb: {}
