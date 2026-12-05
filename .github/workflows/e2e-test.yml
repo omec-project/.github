@@ -15,6 +15,11 @@ on:
         required: false
         type: string
         default: ""
+      chart_path:
+        description: "Top-level directory of the caller repository holding the sd-core umbrella chart; when set, OnRamp deploys that local chart instead of the published one (no images are built)"
+        required: false
+        type: string
+        default: ""
       logs_artifact_name:
         description: "Name of the uploaded pod-logs artifact; must be unique within the workflow run"
         required: false
@@ -34,6 +39,7 @@ jobs:
     env:
       NAMESPACE: aether-5gc
       INPUT_IMAGE_LIST: ${{ inputs.image_list }}
+      INPUT_CHART_PATH: ${{ inputs.chart_path }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,7 +68,23 @@ jobs:
             echo "ERROR: image_list is not supported for GNBSIM" >&2
             exit 1
           fi
-          if [ -z "${IMAGE_LIST}" ]; then
+          if [ -n "${INPUT_CHART_PATH}" ]; then
+            # OnRamp archives the chart's parent directory and the umbrella chart
+            # references its siblings with file://../, so the chart must be a
+            # top-level directory of the repository.
+            if ! [[ "${INPUT_CHART_PATH}" =~ ^[A-Za-z0-9._-]+$ ]] || [ "${INPUT_CHART_PATH}" = "." ] || [ "${INPUT_CHART_PATH}" = ".." ]; then
+              echo "ERROR: chart_path must be a single top-level directory name" >&2
+              exit 1
+            fi
+            if [ -n "${IMAGE_LIST}" ]; then
+              echo "ERROR: chart_path cannot be combined with image_list" >&2
+              exit 1
+            fi
+            if [ "${REPO_NAME}" = "gnbsim" ]; then
+              echo "ERROR: chart_path is not supported for GNBSIM" >&2
+              exit 1
+            fi
+          elif [ -z "${IMAGE_LIST}" ]; then
             IMAGE_LIST="${IMAGE_NAME}"
             if [ "${REPO_NAME}" = "upf" ]; then
               IMAGE_LIST="bess pfcp"
@@ -75,6 +97,7 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "Repository: ${REPO_NAME}"
           echo "Image list: ${IMAGE_LIST}"
+          echo "Local chart: ${INPUT_CHART_PATH:-<published chart>}"
       - name: Update and install dependencies
         run: |
           set -e
@@ -102,10 +125,35 @@ jobs:
           git log -1 --format="Commit: %H%nAuthor: %an%nDate: %ad%nMessage: %s"
           # Export for use in subsequent steps
           echo "AETHER_ONRAMP_DIR=${AETHER_ONRAMP_DIR}" >> "$GITHUB_ENV"
+      - name: Stage local Helm charts
+        if: inputs.chart_path != ''
+        run: |
+          set -euo pipefail
+          # Copy the charts out of the workspace so OnRamp's archive of the chart's
+          # parent directory holds only the charts, not the scripts checkout.
+          LOCAL_CHARTS_DIR="${RUNNER_TEMP}/sdcore-helm-charts"
+          rm -rf "${LOCAL_CHARTS_DIR}"
+          mkdir -p "${LOCAL_CHARTS_DIR}"
+          rsync -a --exclude .git --exclude .github-repo "${GITHUB_WORKSPACE}/" "${LOCAL_CHARTS_DIR}/"
+          LOCAL_CHART_REF="${LOCAL_CHARTS_DIR}/${INPUT_CHART_PATH}"
+          if [ ! -f "${LOCAL_CHART_REF}/Chart.yaml" ]; then
+            echo "ERROR: ${INPUT_CHART_PATH}/Chart.yaml not found in the repository" >&2
+            exit 1
+          fi
+          CHART_NAME=$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["name"])' "${LOCAL_CHART_REF}/Chart.yaml")
+          CHART_VERSION=$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["version"])' "${LOCAL_CHART_REF}/Chart.yaml")
+          {
+            echo "LOCAL_CHART_REF=${LOCAL_CHART_REF}"
+            echo "LOCAL_CHART_NAME=${CHART_NAME}"
+            echo "LOCAL_CHART_VERSION=${CHART_VERSION}"
+          } >> "$GITHUB_ENV"
+          echo "Staged local chart ${CHART_NAME} ${CHART_VERSION} at ${LOCAL_CHART_REF}"
       - name: Update aether-onramp configuration files
         run: |
           # Generate a local-only inventory and update onramp configuration for CI
-          if [ "${REPO_NAME}" = "gnbsim" ]; then
+          if [ -n "${INPUT_CHART_PATH}" ]; then
+            python3 .github-repo/.github/scripts/update-aether-files.py "${AETHER_ONRAMP_DIR}" --local-chart "${LOCAL_CHART_REF}"
+          elif [ "${REPO_NAME}" = "gnbsim" ]; then
             python3 .github-repo/.github/scripts/update-aether-files.py "${AETHER_ONRAMP_DIR}" --gnbsim-image "localhost:5000/${IMAGE_NAME}:testing"
           else
             read -r -a image_names <<< "${IMAGE_LIST}"
@@ -125,6 +173,7 @@ jobs:
           cd "${AETHER_ONRAMP_DIR}"
           make aether-k8s-install
       - name: Build and push local image to registry
+        if: inputs.chart_path == ''
         run: |
           set -ex
 
@@ -163,7 +212,21 @@ jobs:
           set -e
           echo "Pods status"
           kubectl get pods -n "$NAMESPACE"
+      - name: Verify deployed local chart
+        if: inputs.chart_path != ''
+        run: |
+          set -euo pipefail
+          expected="${LOCAL_CHART_NAME}-${LOCAL_CHART_VERSION}"
+          releases="$(helm list -n "$NAMESPACE" -o json)"
+          echo "Helm releases in ${NAMESPACE}:"
+          printf '%s\n' "$releases" | jq -r '.[] | "\(.name) \(.chart) \(.status)"'
+          if ! printf '%s\n' "$releases" | jq -e --arg chart "$expected" 'any(.[]; .chart == $chart and .status == "deployed")' > /dev/null; then
+            echo "Expected a deployed release of the local chart ${expected}" >&2
+            exit 1
+          fi
+          echo "Verified deployed local chart: ${expected}"
       - name: Verify deployed test images
+        if: inputs.chart_path == ''
         run: |
           set -euo pipefail
 

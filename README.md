@@ -44,7 +44,7 @@ jobs:
 | [`check-clang-format.yml`](.github/workflows/check-clang-format.yml) | Check C/C++/Protobuf formatting | | | `contents: read` |
 | [`check-spelling.yml`](.github/workflows/check-spelling.yml) | Spell-check Markdown using `.spellcheck.yml` | | | `contents: read` |
 | [`docker-build.yml`](.github/workflows/docker-build.yml) | Build Docker images with `make docker-build` | | | `contents: read` |
-| [`e2e-test.yml`](.github/workflows/e2e-test.yml) | Deploy the 5G core with Aether OnRamp and run gNBSim | | | `contents: read` |
+| [`e2e-test.yml`](.github/workflows/e2e-test.yml) | Deploy the 5G core with Aether OnRamp and run gNBSim; with `chart_path`, deploy the caller's local sd-core chart | | | `contents: read` |
 | [`fossa-scan.yml`](.github/workflows/fossa-scan.yml) | FOSSA license scan | | | `contents: read` |
 | [`grype-scan.yml`](.github/workflows/grype-scan.yml) | Scan an SBOM for vulnerabilities; upload SARIF to Code Scanning | `changed`, `artifact_name` | | `contents: read`, `actions: read`, `security-events: write` |
 | [`hadolint.yml`](.github/workflows/hadolint.yml) | Lint a Dockerfile | | | `contents: read` |

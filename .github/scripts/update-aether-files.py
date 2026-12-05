@@ -101,8 +101,14 @@ def update_nested_keys(data: object, key_name: str, value: str) -> int:
     return updates
 
 
-def update_vars_main(aether_dir: Path, interface: str, ip_addr: str, gnbsim_image: Optional[str] = None) -> None:
-    """Update vars/main.yml with detected interface, IP, and optionally gnbsim image."""
+def update_vars_main(
+    aether_dir: Path,
+    interface: str,
+    ip_addr: str,
+    gnbsim_image: Optional[str] = None,
+    local_chart: Optional[Path] = None,
+) -> None:
+    """Update vars/main.yml with detected interface, IP, and optionally gnbsim image or local sd-core chart."""
     vars_file = aether_dir / 'vars' / 'main.yml'
     with open(vars_file, 'r') as f:
         vars_data = yaml.safe_load(f) or {}
@@ -168,6 +174,18 @@ def update_vars_main(aether_dir: Path, interface: str, ip_addr: str, gnbsim_imag
 
         container_config['image'] = gnbsim_image
         print(f"Updated gnbsim image to {gnbsim_image}")
+
+    if local_chart is not None:
+        helm_config = core_config.get('helm')
+        if not isinstance(helm_config, dict):
+            raise RuntimeError(f"Expected path 'core.helm' mapping in {vars_file}")
+
+        # OnRamp copies the chart's parent directory and runs `helm dep up` on the
+        # chart, so file:// dependencies on sibling charts resolve; chart_version
+        # is ignored for local charts.
+        helm_config['local_charts'] = True
+        helm_config['chart_ref'] = str(local_chart)
+        print(f"Updated sd-core chart to local chart {local_chart}")
 
     with open(vars_file, 'w') as f:
         yaml.dump(vars_data, f, default_flow_style=False, sort_keys=False)
@@ -553,6 +571,12 @@ def main():
         nargs='+',
         help='(optional) image names to override with localhost:5000/<name>:testing'
     )
+    parser.add_argument(
+        '--local-chart',
+        dest='local_chart',
+        type=Path,
+        help='(optional) path to a local sd-core umbrella chart for OnRamp to deploy instead of the published chart'
+    )
 
     args = parser.parse_args()
 
@@ -564,6 +588,12 @@ def main():
         parser.error('--image-list cannot be combined with image_name or local_image_name')
     if args.gnbsim_image is not None and args.image_list:
         parser.error('--gnbsim-image cannot be combined with --image-list')
+    if args.local_chart is not None:
+        if args.image_list or args.image_name or args.local_image_name or args.gnbsim_image is not None:
+            parser.error('--local-chart cannot be combined with image overrides or --gnbsim-image')
+        args.local_chart = args.local_chart.resolve()
+        if not (args.local_chart / 'Chart.yaml').is_file():
+            parser.error(f'--local-chart: {args.local_chart}/Chart.yaml does not exist')
 
     # Detect network interface and IP
     interface, ip_addr = get_network_info()
@@ -572,12 +602,14 @@ def main():
 
     # Update basic aether-onramp configuration
     update_hosts_ini(args.aether_onramp_dir)
-    update_vars_main(args.aether_onramp_dir, interface, ip_addr, args.gnbsim_image)
+    update_vars_main(args.aether_onramp_dir, interface, ip_addr, args.gnbsim_image, args.local_chart)
     print("\nUpdated aether-onramp configuration files")
 
     # When a gnbsim image override is provided, leave sd-core values untouched.
     if args.gnbsim_image is not None:
         print("\n=== Skipping sd-core values configuration (--gnbsim-image provided) ===")
+    elif args.local_chart is not None:
+        print("\n=== Skipping sd-core image configuration (--local-chart provided; chart defaults are used) ===")
     elif args.image_list:
         try:
             image_overrides = image_list_to_overrides(args.image_list)
