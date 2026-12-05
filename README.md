@@ -56,7 +56,7 @@ jobs:
 | [`release-image.yml`](.github/workflows/release-image.yml) | Build release images once; push to Docker Hub and GHCR | `version`, `changed` | `DOCKERHUB_USERNAME`, `DOCKERHUB_PASSWORD` | `contents: read`, `packages: write` |
 | [`sbom-source.yml`](.github/workflows/sbom-source.yml) | Generate a source SBOM with Syft | `changed` | | `contents: read` |
 | [`scorecard-analysis.yml`](.github/workflows/scorecard-analysis.yml) | OpenSSF Scorecard | | | read access to all scopes, `id-token: write`, `security-events: write` |
-| [`stale-issue.yml`](.github/workflows/stale-issue.yml) | Mark and close stale issues and PRs | | | `actions: read`, `issues: write`, `pull-requests: write` |
+| [`stale-issue.yml`](.github/workflows/stale-issue.yml) | Mark and close stale issues and PRs | | | `actions: write`, `issues: write`, `pull-requests: write` |
 | [`static-analysis.yml`](.github/workflows/static-analysis.yml) | staticcheck | | | `contents: read` |
 | [`tag-github.yml`](.github/workflows/tag-github.yml) | Create a GitHub release when `VERSION` changes to `X.Y.Z` | | `GH_OMEC_PAT` | `contents: read` |
 | [`unit-test.yml`](.github/workflows/unit-test.yml) | `go test` | | | `contents: read` |
