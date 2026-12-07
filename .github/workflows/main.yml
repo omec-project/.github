@@ -41,7 +41,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }} # enables zizmor's online audits
         run: |
-          pre-commit run actionlint --all-files
+          pre-commit run actionlint-docker --all-files
           pre-commit run zizmor --all-files
   license-check:
     uses: ./.github/workflows/license-check.yml # zizmor: ignore[self-repository] actionlint rejects "$/"
