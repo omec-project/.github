@@ -11,6 +11,24 @@ updates:
       timezone: "America/Los_Angeles"
     cooldown:
       default-days: 7
+      exclude:
+        - "omec-project/.github/*"
     commit-message:
       prefix: "chore: "
     target-branch: "main"
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "21:00"
+      timezone: "America/Los_Angeles"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore: "
+    target-branch: "main"
+    groups:
+      pre-commit-hooks:
+        patterns:
+          - "*"
