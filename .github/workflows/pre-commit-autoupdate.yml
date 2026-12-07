@@ -21,8 +21,8 @@ on:
         default: "pre-commit-autoupdate"
     secrets:
       GH_OMEC_PAT:
-        description: "Personal access token used to create the pull request (so CI runs on it)"
-        required: false
+        description: "Personal access token used to push the branch and create the pull request (so CI runs on it)"
+        required: true
 permissions:
   contents: read
 jobs:
@@ -41,6 +41,7 @@ jobs:
       - name: Run pre-commit autoupdate
         id: autoupdate
         run: |
+          set -euo pipefail
           config=.pre-commit-config.yaml
           if [ ! -f "$config" ]; then
             echo "Error: $config not found in repository root."
@@ -49,22 +50,55 @@ jobs:
           log="$(mktemp)"
           pre-commit autoupdate | tee "$log"
           # pre-commit picks the latest tag on each hook repo's default branch, which can be
-          # a floating tag (e.g. "nightly") or older than the current rev. Only keep updates
-          # where both revs contain a version number and the new one is strictly newer.
+          # a floating tag (e.g. "nightly"), a prerelease, or older than the current rev.
+          # Only keep updates where both revs parse as versions and the new one is strictly
+          # newer; never move a stable rev to a prerelease.
           git checkout -- "$config"
+          # Parse a tag such as "v1.2.3", "lychee-v0.24.2", "v1.2.3rc1" or "1.2.3-beta.2" into
+          # ver_core (numeric part), ver_rank (dev=0, alpha=1, beta=2, rc=3, release=4) and
+          # ver_num (prerelease number). Returns 1 for tags that do not fully parse.
+          parse_version() {
+            local v="${1#"${1%%[0-9]*}"}"
+            local re='^([0-9]+(\.[0-9]+)*)([-.]?(dev|alpha|a|beta|b|rc)[-.]?([0-9]*))?$'
+            [[ "$v" =~ $re ]] || return 1
+            ver_core="${BASH_REMATCH[1]}"
+            ver_num="${BASH_REMATCH[5]:-0}"
+            case "${BASH_REMATCH[4]}" in
+              dev) ver_rank=0 ;;
+              a | alpha) ver_rank=1 ;;
+              b | beta) ver_rank=2 ;;
+              rc) ver_rank=3 ;;
+              *) ver_rank=4 ;;
+            esac
+          }
           accepted=()
           summary=""
           while IFS= read -r line; do
             if [[ "$line" =~ ^\[([^]]+)\]\ updating\ ([^ ]+)\ -\>\ ([^ ]+) ]]; then
               repo="${BASH_REMATCH[1]}" old="${BASH_REMATCH[2]}" new="${BASH_REMATCH[3]}"
-              old_v="$(grep -oE '[0-9]+(\.[0-9]+)+' <<< "$old" | head -n1 || true)"
-              new_v="$(grep -oE '[0-9]+(\.[0-9]+)+' <<< "$new" | head -n1 || true)"
-              if [ -n "$old_v" ] && [ -n "$new_v" ] && [ "$old_v" != "$new_v" ] &&
-                [ "$(printf '%s\n%s\n' "$old_v" "$new_v" | sort -V | tail -n1)" = "$new_v" ]; then
+              reason=""
+              if ! parse_version "$old"; then
+                reason="current rev is not a version"
+              else
+                old_core="$ver_core" old_rank="$ver_rank" old_num="$ver_num"
+                if ! parse_version "$new"; then
+                  reason="new rev is not a version"
+                elif [ "$old_rank" -eq 4 ] && [ "$ver_rank" -lt 4 ]; then
+                  reason="new rev is a prerelease"
+                elif [ "$old_core" != "$ver_core" ]; then
+                  if [ "$(printf '%s\n%s\n' "$old_core" "$ver_core" | sort -V | tail -n1)" != "$ver_core" ]; then
+                    reason="not a newer version"
+                  fi
+                elif [ "$ver_rank" -lt "$old_rank" ] ||
+                  { [ "$ver_rank" -eq "$old_rank" ] && [ "$((10#$ver_num))" -le "$((10#$old_num))" ]; }; then
+                  reason="not a newer version"
+                fi
+              fi
+              if [ -z "$reason" ]; then
                 accepted+=(--repo "$repo")
                 summary+="- ${repo}: \`${old}\` -> \`${new}\`"$'\n'
               else
-                echo "::warning::Skipping ${repo}: ${old} -> ${new} is not a newer version"
+                echo "::warning::Skipping ${repo}: ${old} -> ${new} (${reason})"
               fi
             fi
           done < "$log"
@@ -82,7 +116,7 @@ jobs:
       - name: Create Pull Request
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
-          token: ${{ secrets.GH_OMEC_PAT || github.token }}
+          token: ${{ secrets.GH_OMEC_PAT }}
           commit-message: "chore: update pre-commit hooks"
           committer: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
           signoff: true

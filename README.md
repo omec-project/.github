@@ -52,6 +52,7 @@ jobs:
 | [`lint-charts.yml`](.github/workflows/lint-charts.yml) | `helm lint` every top-level chart | | | `contents: read` |
 | [`lint.yml`](.github/workflows/lint.yml) | golangci-lint | | | `contents: read` |
 | [`make-target-reuse.yml`](.github/workflows/make-target-reuse.yml) | Run one or more `make` targets with Python set up | | | `contents: read` |
+| [`pre-commit-autoupdate.yml`](.github/workflows/pre-commit-autoupdate.yml) | Open a PR updating `.pre-commit-config.yaml` hooks to newer versions | | `GH_OMEC_PAT` | `contents: read` |
 | [`publish-docs.yml`](.github/workflows/publish-docs.yml) | Build docs with `make multiversion` and deploy to GitHub Pages | | | `contents: read`, `pages: write`, `id-token: write` |
 | [`release-image.yml`](.github/workflows/release-image.yml) | Build release images once; push to Docker Hub and GHCR | `version`, `changed` | `DOCKERHUB_USERNAME`, `DOCKERHUB_PASSWORD` | `contents: read`, `packages: write` |
 | [`sbom-source.yml`](.github/workflows/sbom-source.yml) | Generate a source SBOM with Syft | `changed` | | `contents: read` |
