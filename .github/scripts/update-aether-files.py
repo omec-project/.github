@@ -246,6 +246,10 @@ def replace_aether_templates_with_placeholders(content: str) -> str:
 
         return ''.join(result)
 
+    # Jinja comments ("{# ... #}", which may span lines) render to nothing,
+    # so drop them before anything else; left in, their text is not YAML.
+    content = re.sub(r'\{#.*?#\}', '', content, flags=re.DOTALL)
+
     processed_lines = []
     for line in content.splitlines():
         stripped_line = line.strip()

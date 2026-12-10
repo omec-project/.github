@@ -360,6 +360,46 @@ class AetherTemplatePlaceholderTests(unittest.TestCase):
 
         self.assertEqual(data, {'key': 'AETHER_EXPR_PLACEHOLDER_0'})
 
+    def test_multiline_comment_inside_sequence(self):
+        # As in aether-onramp's sdcore-5g-values.yaml: a comment whose
+        # continuation lines are not YAML, before a conditional list item.
+        template = (
+            "omec-user-plane:\n"
+            "  enable: true\n"
+            "  config:\n"
+            "    upf:\n"
+            "      routes:\n"
+            "        - to: {{ ansible_default_ipv4.address }}\n"
+            "          via: 169.254.1.1\n"
+            "{# The node reaches its pods from its node-ip, which can differ from\n"
+            "   the default-route address. #}\n"
+            "{% set upf_node_ip = ansible_host | default('', true) | string %}\n"
+            "{% if upf_node_ip != ansible_default_ipv4.address %}\n"
+            "        - to: {{ upf_node_ip }}\n"
+            "          via: 169.254.1.1\n"
+            "{% endif %}\n"
+            "      ran:\n"
+            "        subnet: {{ upf.access.ran_subnet }}\n"
+        )
+
+        data = self.render(template)
+
+        upf = data['omec-user-plane']['config']['upf']
+        self.assertEqual([route['via'] for route in upf['routes']], ['169.254.1.1'] * 2)
+        self.assertEqual(set(upf['ran']), {'subnet'})
+        self.assertNoControlPlaceholderKeys(data)
+
+    def test_single_line_and_inline_comments_are_dropped(self):
+        template = (
+            "{# A whole-line comment: with a colon #}\n"
+            "omec-sub-provision:\n"
+            "  enable: true {#- an inline comment -#}\n"
+        )
+
+        data = self.render(template)
+
+        self.assertEqual(data, {'omec-sub-provision': {'enable': True}})
+
     def test_enabled_sections_detected_with_sequence_control_lines(self):
         template = (
             "5g-control-plane:\n"
